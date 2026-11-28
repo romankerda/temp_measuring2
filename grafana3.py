@@ -30,9 +30,9 @@ bucket = os.getenv("INFLUXDB_BUCKET")
 try:
     from measure import measure
     logger.info("Successfully imported 'measure' function.")
-except ImportError:
-    logger.error("Could not import 'measure'. Using dummy data.")
-    def measure(): return 25.0, 60.0
+except ImportError as err:
+    logger.critical("Could not import the sensor reader: %s", err)
+    raise SystemExit(1)
 
 def save_to_local_buffer(temp, hum, ts):
     """Saves data to a local CSV file."""
@@ -116,5 +116,6 @@ if measurement_successful:
             client.close()
 else:
     logger.critical("Failed to obtain sensor data after all retries.")
+    raise SystemExit(1)
 
 logger.info("Script finished.")

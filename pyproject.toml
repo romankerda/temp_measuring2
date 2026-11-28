@@ -1,9 +1,14 @@
 [project]
 name = "temp-measuring2"
 version = "0.1.0"
-description = "Add your description here"
+description = "DHT22 temperature and humidity logging with InfluxDB upload"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "python-dotenv>=1.1.0",
+    "Adafruit-Blinka==10.4.0",
+    "adafruit-circuitpython-dht==4.0.12",
+    "gpiod>=2.2.2,<3",
+    "influxdb-client==1.48.0",
+    "pandas>=2.2,<4",
+    "python-dotenv>=1.1,<2",
 ]
