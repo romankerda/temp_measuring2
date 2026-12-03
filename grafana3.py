@@ -1,7 +1,7 @@
+import csv
 import os
 import logging
 import time
-import pandas as pd
 from datetime import datetime, timezone
 from dotenv import load_dotenv
 from influxdb_client import InfluxDBClient, Point
@@ -22,6 +22,7 @@ load_dotenv()
 
 # --- Config & Buffer Path ---
 BUFFER_FILE = "sensor_backlog.csv"
+BACKLOG_BATCH_SIZE = 500
 url = os.getenv("INFLUXDB_URL")
 token = os.getenv("INFLUXDB_TOKEN")
 org = os.getenv("INFLUXDB_ORG")
@@ -36,30 +37,42 @@ except ImportError as err:
 
 def save_to_local_buffer(temp, hum, ts):
     """Saves data to a local CSV file."""
-    data = {"time": [ts], "temp": [float(temp)], "hum": [float(hum)]}
-    df = pd.DataFrame(data)
-    df.to_csv(BUFFER_FILE, mode='a', index=False, header=not os.path.exists(BUFFER_FILE))
+    row = (ts, float(temp), float(hum))
+    with open(BUFFER_FILE, "a", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        if file.tell() == 0:
+            writer.writerow(["time", "temp", "hum"])
+        writer.writerow(row)
     logger.warning(f"Data cached locally: {temp}°C at {ts}")
 
 def process_backlog(write_api):
-    """Uploads cached data."""
+    """Upload cached data in bounded batches; retain the file on failure."""
     if not os.path.exists(BUFFER_FILE):
         return
     logger.info("Backlog found. Attempting upload...")
     try:
-        df = pd.read_csv(BUFFER_FILE)
-        points = []
-        for _, row in df.iterrows():
-            points.append(
-                Point("weather")
-                .tag("location", "bedroom")
-                .field("temperature", float(row['temp']))
-                .field("humidity", float(row['hum']))
-                .time(row['time'])
-            )
-        write_api.write(bucket=bucket, org=org, record=points)
+        uploaded = 0
+        with open(BUFFER_FILE, newline="", encoding="utf-8") as file:
+            points = []
+            for row in csv.DictReader(file):
+                points.append(
+                    Point("weather")
+                    .tag("location", "bedroom")
+                    .field("temperature", float(row['temp']))
+                    .field("humidity", float(row['hum']))
+                    .time(row['time'])
+                )
+                if len(points) == BACKLOG_BATCH_SIZE:
+                    write_api.write(bucket=bucket, org=org, record=points)
+                    uploaded += len(points)
+                    points = []
+            if points:
+                write_api.write(bucket=bucket, org=org, record=points)
+                uploaded += len(points)
+        # Delete only after every batch succeeds. Retried points retain their
+        # original timestamps so InfluxDB can overwrite previously sent points.
         os.remove(BUFFER_FILE)
-        logger.info(f"Successfully uploaded {len(points)} cached points.")
+        logger.info("Successfully uploaded %s cached points.", uploaded)
     except Exception as e:
         logger.error(f"Could not upload backlog: {e}")
 
@@ -109,7 +122,7 @@ if measurement_successful:
         logger.info("Current data sent to InfluxDB.")
 
     except Exception as e:
-        logger.error(f"Server unreachable. Saving to buffer.")
+        logger.error("Server unreachable. Saving to buffer: %s", e)
         save_to_local_buffer(temperature, humidity, capture_time)
     finally:
         if client:

@@ -2,5 +2,4 @@ Adafruit-Blinka==10.4.0
 adafruit-circuitpython-dht==4.0.12
 gpiod>=2.2.2,<3
 influxdb-client==1.48.0
-pandas>=2.2,<4
 python-dotenv>=1.1,<2

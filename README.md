@@ -63,6 +63,12 @@ Reads are retried up to five times with a two-second delay. Failed reads are not
 logged or uploaded, and the command exits with a failure status if all attempts
 fail. Successful readings are logged under `logs/temperature_YYYY-MM-DD.csv`.
 
+Each invocation takes one reading and exits. Set the interval in your scheduler
+(for example, once per minute) to control how often the work runs. CSV buffering
+uses Python's standard library without loading pandas or NumPy. Cached readings
+are uploaded in batches of at most 500 points, and the backlog file is retained
+until every batch succeeds.
+
 If GPIO access is denied, check `ls -l /dev/gpiochip*` and `id` on the Pi. The
 user running the application needs read/write access to the header GPIO
 controller, normally through the `gpio` group. If the device belongs to `gpio`
